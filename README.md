@@ -373,76 +373,9 @@ The project has been tested and certified against all 16 formal acceptance crite
 
 ---
 
-## 9. Comprehensive Viva Voce Preparation Guide
 
-The following 10 questions and technical defenses prepare students for academic evaluation and viva examinations:
 
-### Q1: Why did you choose an append-only ledger architecture instead of directly updating the item's stock count?
-> **Model Answer:**  
-> In traditional naive CRUD applications, updating stock is performed by overwriting a numeric column: `UPDATE items SET stock = stock - 5`. This destroys historical accountability. If an inventory discrepancy or stock shrinkage occurs, it is impossible to determine whether the 5 units were sold, issued to machine assembly, damaged, or stolen.  
-> In our architecture, `currentStock` is either mathematically derived from or atomically synchronized with an **append-only transaction ledger** (`/stockMovements/`). Every addition or subtraction is tied to an immutable transaction record containing a unique voucher number, timestamp, user ID, reason, and supplier reference. This guarantees complete non-repudiation and complies with industrial audit standards.
-
-### Q2: How does your system guarantee that negative stock is mathematically impossible during high-concurrency operations?
-> **Model Answer:**  
-> Negative inventory is prevented through a two-tier defense mechanism:
-> 1. **Client-Side Pre-Flight Check:** When the user opens the Stock-Out modal, the system fetches the live available stock. As the user enters a quantity, real-time validation checks if `requestedQuantity > currentStock`. If true, the submit button is locked, and an overdraft warning banner is rendered.
-> 2. **Transactional State Barrier:** Within `InventoryContext.tsx` (and in Firestore via `runTransaction`), the current stock balance is verified inside the atomic commit boundary. If `quantity > item.currentStock`, the transaction is aborted and rolled back. Furthermore, `firestore.rules` enforces `data.currentStock >= 0` at the database level.
-
-### Q3: How does the application differentiate between Out-of-Stock and Low-Stock items?
-> **Model Answer:**  
-> The system implements a three-state evaluation model:
-> - **Out of Stock:** Evaluated as `currentStock == 0`. These items represent critical stock-outs where all outward stock-out actions are completely disabled.
-> - **Low Stock:** Evaluated as `0 < currentStock <= minimumStock`. The item is still available for production issue, but automated visual alerts appear on the dashboard and in the Low-Stock Reorder Report to prompt purchase staff to reorder before stock depletion.
-> - **Healthy Stock:** Evaluated as `currentStock > minimumStock`. Normal operational state.
-
-### Q4: Why is browser LocalStorage alone insufficient for production MSME inventory, and how is this handled in your project?
-> **Model Answer:**  
-> LocalStorage is strictly isolated to a single browser client on a single physical computer. In an authentic MSME manufacturing unit, the storekeeper records raw material receipts in the warehouse, the machine operator reports consumption on the factory floor, and the business owner reviews valuation in the administrative office.  
-> Production inventory requires a centralized, authenticated cloud database (such as Cloud Firestore) with server-enforced access rules. Our application implements a **dual-persistence architecture**: full Cloud Firestore integration for production multi-user access, alongside an offline-capable LocalStorage engine that enables academic evaluators to test all 16 acceptance test scenarios without cloud billing or credential setup.
-
-### Q5: How is Role-Based Access Control (RBAC) enforced, and why is hiding buttons in the UI insufficient?
-> **Model Answer:**  
-> Hiding buttons using CSS or conditional rendering is purely a visual affordance; any user can open browser developer tools and trigger network requests or modify client state.  
-> In our system, authorization is enforced in the business logic and database security rules. User accounts carry a verified `role` attribute (`'admin'` or `'staff'`). Staff members are permitted to execute routine stock-in and stock-out operations. However, administrative capabilities (reassigning user roles, toggling user account status, and restoring database backups) strictly evaluate `currentUser.role === 'admin'`. In `firestore.rules`, sensitive collections enforce `isAdmin()`, rejecting unauthorized API requests even if triggered externally.
-
-### Q6: What is the significance of the SKU, and how do you prevent SKU collisions?
-> **Model Answer:**  
-> A Stock Keeping Unit (SKU) is the unique alphanumeric identifier for a product in inventory management. Unlike generic product names, SKUs encode item categories and specifications (e.g., `FAS-HEX-M10` stands for Fastener &rarr; Hex Bolt &rarr; M10 size).  
-> To prevent collisions, the system normalizes SKU input by trimming whitespace and converting to uppercase, then executes a uniqueness validation across the entire catalog (`checkSkuExists`). If a collision is detected, the form highlights the field in red and disables submission.
-
-### Q7: Why does the item edit form prohibit editing the current stock field?
-> **Model Answer:**  
-> Allowing an operator to edit the stock balance directly inside an item edit form creates an **orphaned balance update**—the stock number changes, but no transaction record explains why. This violates the core accounting principle of inventory management.  
-> In our application, the item edit form allows modifying metadata (name, category, unit, purchase price, selling price, and safety minimum), while the `currentStock` field is permanently locked as read-only. Any modification to stock must be performed through an explicit Stock-In or Stock-Out transaction.
-
-### Q8: What units of measurement (UOM) are supported, and why are they important for Indian MSMEs?
-> **Model Answer:**  
-> Indian manufacturing MSMEs deal with diverse physical packaging formats. Our application natively supports:
-> - `pcs` (Pieces) — Individual bearings, tools, valves.
-> - `box` (Boxes) — Fasteners, hex bolts (e.g., box of 100 bolts).
-> - `pkt` (Packets) — Washers, nuts, nitrile gloves.
-> - `kg` (Kilograms) — Scrap metal, raw brass, casting ingots.
-> - `ltr` (Litres) — Soluble cutting fluids, hydraulic oils.
-> - `mtr` (Metres) — Pneumatic tubing, wiring harnesses.
-> - `roll` (Rolls) — Teflon tape, abrasive sanding strips.
-> - `set` (Sets) — Matched drill bit sets, gasket kits.  
-> Storing the explicit UOM prevents operators from conflating individual bolts with bulk cartons.
-
-### Q9: How does the client-side CSV export engine function without external dependencies?
-> **Model Answer:**  
-> Rather than relying on bulky third-party libraries, our system implements a native JavaScript CSV generator:
-> 1. Extracts the active report dataset respecting all active user filters (category, date range, supplier).
-> 2. Formats headers and row cells into comma-separated values, escaping internal quotes (`""`) to prevent delimiter corruption.
-> 3. Prefixes the payload with the UTF-8 data URI: `data:text/csv;charset=utf-8,`.
-> 4. Programmatically instantiates an HTML anchor element (`<a>`), sets the download attribute with a timestamped filename (e.g., `Current_Stock_Report_2026-11-10.csv`), appends it to the DOM, triggers `.click()`, and cleans up the node.
-
-### Q10: How does the system handle opening inventory during initial setup?
-> **Model Answer:**  
-> Per PRD Non-Negotiable Rule #3, opening inventory must not be entered as an unverified number. When creating a new item, the administrator can specify an optional **Opening Stock Balance**. If entered ($> 0$), the system automatically generates an immutable ledger transaction with movement type `'opening'` and reference number `OPN-YYYYMMDD-XXX`. This ensures that even day-one initial balances have an authentic audit footprint.
-
----
-
-## 10. File Structure & Codebase Map
+## 9. File Structure & Codebase Map
 
 ```
 /
@@ -497,53 +430,9 @@ The following 10 questions and technical defenses prepare students for academic 
 
 ---
 
-## 11. AI Report Generation Prompts (Ready to Copy-Paste)
 
-Copy the prompt template below and paste it into ChatGPT, Claude, Gemini, or DeepSeek along with this `README.md` file to generate your desired academic deliverable:
 
-### 🎯 Prompt 1: Generate Complete 30-Page Academic Project Report
-```text
-I am providing you with the complete technical specification of my academic software engineering project: "Smart Inventory Management System for Small-Scale Enterprises (Indian MSMEs)" from the README.md document.
-
-Please act as a Senior Computer Science Professor and write a comprehensive, publication-quality Academic Project Report formatted into standard University chapters:
-- CHAPTER 1: INTRODUCTION (Background, Problem Statement, Objectives, Scope, MSME Significance)
-- CHAPTER 2: LITERATURE REVIEW & FEASIBILITY STUDY (Existing inventory tools, Gap analysis, Technical & Economic feasibility)
-- CHAPTER 3: SOFTWARE REQUIREMENTS SPECIFICATION (Functional & Non-Functional Requirements, User Roles, Use Case Descriptions)
-- CHAPTER 4: SYSTEM DESIGN & ARCHITECTURE (System Architecture, DFD Level 0/1/2, Detailed ER Model, Component Diagram)
-- CHAPTER 5: DETAILED MODULE IMPLEMENTATION & ALGORITHMS (Atomic stock derivation, Negative stock barrier, Threshold engine, CSV exporter)
-- CHAPTER 6: TESTING, VERIFICATION & RESULTS (Acceptance Test Matrix AT-01 to AT-16, Security Threat Analysis, Actual Results)
-- CHAPTER 7: CONCLUSION & FUTURE ENHANCEMENTS (Summary, Known Limitations, Barcode/RFID/AI roadmap)
-- REFERENCES (IEEE format)
-
-Use professional academic tone, include data tables, mathematical equations, and refer directly to the implementation details in the document.
-```
-
-### 🎯 Prompt 2: Generate IEEE-Format Software Requirements Specification (SRS)
-```text
-Based on the provided README.md for the "Smart Inventory Management System for Small-Scale Enterprises", generate a formal, exhaustive IEEE Std 830-1998 compliant Software Requirements Specification (SRS) document.
-Include Section 1 (Introduction), Section 2 (Overall Description), Section 3 (Specific Functional Requirements FR-01 through FR-15 with inputs, processing, outputs, and validation rules), Section 4 (Non-Functional Requirements: Usability, Reliability, Performance, Security, Portability), and Section 5 (System Interfaces and Data Models).
-```
-
-### 🎯 Prompt 3: Generate 15-Slide Viva Defense PowerPoint Outline
-```text
-Using the provided README.md, generate a complete slide-by-slide content outline for a 15-slide Academic Project Defense Presentation (PPT) for course CAP-205.
-For each slide, specify:
-1. Slide Title
-2. Bulleted Speaking Points (concise, high-impact)
-3. Visual Diagram / Table Recommendation (what to show on the slide)
-4. Key Examiner Takeaway
-Ensure the presentation highlights the Problem Statement, Append-Only Ledger Formula, Negative Stock Prevention Barrier, ER Model, Live Demonstration Results (AT-01 to AT-16), and MSME impact.
-```
-
-### 🎯 Prompt 4: Generate Viva Voce Examiner Q&A Drill
-```text
-Act as a strict external university examiner evaluating my final year project "Smart Inventory Management System for Small-Scale Enterprises".
-Generate 20 probing technical questions across Data Integrity, Concurrency, Security, Database Normalization, and Architecture, followed by detailed, high-scoring candidate answers citing the specific code and algorithms from the README.md.
-```
-
----
-
-## 12. Verification & Build Commands
+## 10. Verification & Build Commands
 
 To verify that the application compiles and runs with zero errors:
 
