@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Enterprise user accounts with Role-Based Access Control (Admin or Staff)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "active", "createdAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Master catalog of inventory items, SKUs, units of measurement and safety levels",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 50, "pattern": "^[A-Z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "unit": { "type": "string", "enum": ["pcs", "box", "kg", "ltr", "mtr", "pkt", "roll", "set"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "minimumStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "sku", "name", "categoryId", "unit", "purchasePrice", "minimumStock", "currentStock", "active", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Authorized industrial vendors and contact records",
+      "type": "object",
+      "properties": {
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supplierId", "name", "active", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Permanent immutable stock ledger movements for receipts, issues, and adjustments",
+      "type": "object",
+      "properties": {
+        "movementId": { "type": "string", "maxLength": 128 },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 200 },
+        "itemSku": { "type": "string", "maxLength": 50 },
+        "movementType": { "type": "string", "enum": ["opening", "stock_in", "stock_out", "adjustment_in", "adjustment_out", "reversal"] },
+        "quantity": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 200 },
+        "transactionDate": { "type": "string", "maxLength": 15 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["movementId", "referenceNumber", "itemId", "movementType", "quantity", "reason", "transactionDate", "createdBy", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Inventory product classification categories",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "name", "active", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents indexed by Firebase Auth UID"
+    },
+    "/items/{itemId}": {
+      "schema": "InventoryItem",
+      "description": "Inventory items catalog with cached stock balance"
+    },
+    "/suppliers/{supplierId}": {
+      "schema": "Supplier",
+      "description": "Enterprise supplier records"
+    },
+    "/stockMovements/{movementId}": {
+      "schema": "StockMovement",
+      "description": "Append-only immutable stock transactions ledger"
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Product categories"
+    }
+  }
+}

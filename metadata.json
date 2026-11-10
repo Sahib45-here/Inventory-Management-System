@@ -1,0 +1,6 @@
+{
+  "name": "Smart Inventory Management System",
+  "description": "Smart inventory management web application for small-scale enterprises and Indian MSMEs to manage items, suppliers, stock movements, and real-time inventory tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

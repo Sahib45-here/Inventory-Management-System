@@ -1,0 +1,123 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserData().role == 'admin' && getUserData().active == true;
+    }
+
+    function isStaff() {
+      return isSignedIn() && (getUserData().role == 'staff' || getUserData().role == 'admin') && getUserData().active == true;
+    }
+
+    // ==========================================
+    // 1. Users Collection
+    // ==========================================
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      
+      // Only admin can create or change roles
+      allow create: if isAdmin() && isValidId(userId);
+      allow update: if isAdmin() && isValidId(userId) && 
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName']);
+      allow delete: if false; // Users cannot be deleted, only deactivated
+    }
+
+    // ==========================================
+    // 2. Inventory Items Collection
+    // ==========================================
+    function isValidItem(data) {
+      return data.sku is string && data.sku.size() > 0 && data.sku.size() <= 50 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             data.unit is string &&
+             data.purchasePrice is number && data.purchasePrice >= 0 &&
+             data.minimumStock is number && data.minimumStock >= 0 &&
+             data.currentStock is number && data.currentStock >= 0 && // Stock Non-Negativity Invariant
+             data.active is bool;
+    }
+
+    match /items/{itemId} {
+      allow get, list: if isSignedIn();
+      
+      allow create: if isStaff() && isValidId(itemId) && isValidItem(incoming()) &&
+        incoming().keys().hasAll(['itemId', 'sku', 'name', 'categoryId', 'unit', 'purchasePrice', 'minimumStock', 'currentStock', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['itemId', 'sku', 'name', 'categoryId', 'categoryName', 'unit', 'description', 'purchasePrice', 'sellingPrice', 'minimumStock', 'currentStock', 'active', 'createdAt', 'updatedAt']);
+
+      // Stock mutations: currentStock must never be negative
+      allow update: if isStaff() && isValidId(itemId) && isValidItem(incoming()) && (
+        // Action 1: Stock adjustment via ledger
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'purchasePrice', 'updatedAt']) ||
+        // Action 2: Item specs edit (stock balance strictly preserved)
+        (incoming().currentStock == existing().currentStock && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryId', 'categoryName', 'unit', 'description', 'purchasePrice', 'sellingPrice', 'minimumStock', 'active', 'updatedAt']))
+      );
+
+      allow delete: if false; // Soft deactivation only
+    }
+
+    // ==========================================
+    // 3. Stock Movements (Append-Only Ledger)
+    // ==========================================
+    function isValidMovement(data) {
+      return data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 80 &&
+             data.itemId is string && isValidId(data.itemId) &&
+             data.quantity is number && data.quantity > 0 && // Strictly positive
+             data.movementType in ['opening', 'stock_in', 'stock_out', 'adjustment_in', 'adjustment_out', 'reversal'] &&
+             data.reason is string && data.reason.size() <= 200 &&
+             data.createdBy == request.auth.uid;
+    }
+
+    match /stockMovements/{movementId} {
+      allow get, list: if isSignedIn();
+      allow create: if isStaff() && isValidId(movementId) && isValidMovement(incoming());
+      allow update: if false; // Immutable ledger
+      allow delete: if false; // Append-only audit trail
+    }
+
+    // ==========================================
+    // 4. Suppliers Collection
+    // ==========================================
+    match /suppliers/{supplierId} {
+      allow get, list: if isSignedIn();
+      allow create: if isStaff() && isValidId(supplierId) && incoming().name is string && incoming().name.size() > 0;
+      allow update: if isStaff() && isValidId(supplierId);
+      allow delete: if false;
+    }
+
+    // ==========================================
+    // 5. Categories Collection
+    // ==========================================
+    match /categories/{categoryId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(categoryId);
+      allow delete: if false;
+    }
+  }
+}
